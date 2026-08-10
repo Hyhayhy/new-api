@@ -360,6 +360,12 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, erro
 	openAIVideo.CreatedAt = originTask.CreatedAt
 	openAIVideo.CompletedAt = originTask.UpdatedAt
 	openAIVideo.Model = originTask.Properties.OriginModelName
+	if dResp.Usage.TotalTokens > 0 {
+		openAIVideo.Usage = &dto.OpenAIVideoUsage{
+			CompletionTokens: dResp.Usage.CompletionTokens,
+			TotalTokens:      dResp.Usage.TotalTokens,
+		}
+	}
 
 	if dResp.Status == "failed" {
 		openAIVideo.Error = &dto.OpenAIVideoError{

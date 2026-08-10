@@ -28,6 +28,12 @@ type OpenAIVideo struct {
 	RemixedFromVideoID string            `json:"remixed_from_video_id,omitempty"`
 	Error              *OpenAIVideoError `json:"error,omitempty"`
 	Metadata           map[string]any    `json:"metadata,omitempty"`
+	Usage              *OpenAIVideoUsage `json:"usage,omitempty"`
+}
+
+type OpenAIVideoUsage struct {
+	CompletionTokens int `json:"completion_tokens,omitempty"`
+	TotalTokens      int `json:"total_tokens"`
 }
 
 func (m *OpenAIVideo) SetProgressStr(progress string) {
