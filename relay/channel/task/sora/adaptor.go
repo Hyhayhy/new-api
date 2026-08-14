@@ -55,6 +55,12 @@ type responseTask struct {
 		Message string `json:"message"`
 		Code    string `json:"code"`
 	} `json:"error,omitempty"`
+	TaskResult struct {
+		Videos []struct {
+			URL      string `json:"url"`
+			Duration string `json:"duration,omitempty"`
+		} `json:"videos"`
+	} `json:"task_result,omitempty"`
 }
 
 // ============================
@@ -297,15 +303,21 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 		Code: 0,
 	}
 
-	switch resTask.Status {
-	case "queued", "pending":
+	status := strings.ToLower(strings.TrimSpace(resTask.Status))
+	switch status {
+	case "queued", "pending", "submitted":
 		taskResult.Status = model.TaskStatusQueued
-	case "processing", "in_progress":
+	case "processing", "in_progress", "running", "uploading":
 		taskResult.Status = model.TaskStatusInProgress
-	case "completed":
+	case "completed", "success", "succeeded":
 		taskResult.Status = model.TaskStatusSuccess
-		// Url intentionally left empty — the caller constructs the proxy URL using the public task ID
-	case "failed", "cancelled":
+		for _, video := range resTask.TaskResult.Videos {
+			if url := strings.TrimSpace(video.URL); url != "" {
+				taskResult.Url = url
+				break
+			}
+		}
+	case "failed", "error", "cancelled", "canceled":
 		taskResult.Status = model.TaskStatusFailure
 		if resTask.Error != nil {
 			taskResult.Reason = resTask.Error.Message
@@ -313,6 +325,11 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 			taskResult.Reason = "task failed"
 		}
 	default:
+		// Providers may add non-terminal states such as transcoding. Keep polling
+		// instead of permanently failing a task that may still complete.
+		if status != "" {
+			taskResult.Status = model.TaskStatusInProgress
+		}
 	}
 	if resTask.Progress > 0 && resTask.Progress < 100 {
 		taskResult.Progress = fmt.Sprintf("%d%%", resTask.Progress)
@@ -326,6 +343,11 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(task *model.Task) ([]byte, error) {
 	var err error
 	if data, err = sjson.SetBytes(data, "id", task.TaskID); err != nil {
 		return nil, errors.Wrap(err, "set id failed")
+	}
+	if resultURL := strings.TrimSpace(task.GetResultURL()); resultURL != "" {
+		if data, err = sjson.SetBytes(data, "metadata.url", resultURL); err != nil {
+			return nil, errors.Wrap(err, "set metadata url failed")
+		}
 	}
 	return data, nil
 }
