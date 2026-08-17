@@ -385,6 +385,10 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 		return
 	}
 
+	if (originTask.Status == model.TaskStatusSuccess || originTask.Status == model.TaskStatusFailure) && originTask.PrivateData.BillingSettled {
+		c.Writer.Header().Set("X-Quota-Consumed", strconv.FormatFloat(float64(originTask.Quota)/5000, 'f', -1, 64))
+	}
+
 	isOpenAIVideoAPI := strings.HasPrefix(c.Request.RequestURI, "/v1/videos/")
 
 	// Gemini/Vertex 支持实时查询：用户 fetch 时直接从上游拉取最新状态
