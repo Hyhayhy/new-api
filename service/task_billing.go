@@ -200,6 +200,10 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	if err := task.UpdateQuota(); err != nil {
 		logger.LogError(ctx, fmt.Sprintf("退款成功但清除 task quota 失败 task %s: %s", task.TaskID, err.Error()))
 	}
+	task.PrivateData.BillingSettled = true
+	if err := task.UpdatePrivateData(); err != nil {
+		logger.LogError(ctx, fmt.Sprintf("退款成功但回写 billing_settled 失败 task %s: %s", task.TaskID, err.Error()))
+	}
 	return true
 }
 
@@ -217,6 +221,10 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	if quotaDelta == 0 {
 		logger.LogInfo(ctx, fmt.Sprintf("任务 %s 预扣费准确（%s，%s）",
 			task.TaskID, logger.LogQuota(actualQuota), reason))
+		task.PrivateData.BillingSettled = true
+		if err := task.UpdatePrivateData(); err != nil {
+			logger.LogError(ctx, fmt.Sprintf("回写 billing_settled 失败 task %s: %s", task.TaskID, err.Error()))
+		}
 		return
 	}
 
@@ -240,6 +248,11 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	task.Quota = actualQuota
 	if err := task.UpdateQuota(); err != nil {
 		logger.LogError(ctx, fmt.Sprintf("差额结算回写 quota 失败 task %s: %s", task.TaskID, err.Error()))
+	}
+
+	task.PrivateData.BillingSettled = true
+	if err := task.UpdatePrivateData(); err != nil {
+		logger.LogError(ctx, fmt.Sprintf("差额结算回写 billing_settled 失败 task %s: %s", task.TaskID, err.Error()))
 	}
 
 	var logType int
